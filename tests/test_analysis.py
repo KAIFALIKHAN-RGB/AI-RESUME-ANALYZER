@@ -1,0 +1,124 @@
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from google.api_core import exceptions
+
+from analyzer.jd_matcher import match_skills, jd_match
+from analyzer.skill_matcher import unique_skills
+from utils import gemini_analyzer as ga
+
+
+def payload(**changes):
+    return dict({
+        "profession": "Developer",
+        "resume_skills": ["Python", "JS", "JavaScript", "C++"],
+        "jd_skills": ["python", "JavaScript", "C#", "Docker"],
+        "missing_resume_skills": ["Docker", "PYTHON"],
+        "strengths": ["Python experience"],
+        "weaknesses": ["No Docker"],
+        "feedback": "Practice Docker.",
+    }, **changes)
+
+
+def test_normalized_match_and_distinct_languages():
+    assert unique_skills(["JS", "javascript", " C++ ", "C#", "C"]) == ["JS", "C++", "C#", "C"]
+    matched, missing, score = match_skills(["JS", "C++"], ["JavaScript", "C#", "C++", "javascript"])
+    assert matched == ["JavaScript", "C++"]
+    assert missing == ["C#"]
+    assert score == pytest.approx(100 * 2 / 3)
+
+
+def test_legacy_keyword_boundary():
+    assert jd_match("JavaScript", "Java required") == ([], ["java"], 0)
+
+
+def test_score_calculated_in_python_not_model():
+    extraction = ga.parse_extraction(json.dumps(payload()))
+    result = ga.build_analysis(extraction, True)
+    assert result["match_percentage"] == 50
+    assert result["matched_skills"] == ["python", "JavaScript"]
+    assert result["missing_skills"] == ["C#", "Docker"]
+    assert len(result["resume_skills"]) == 3
+    assert ga.build_analysis(extraction, True) == result
+
+
+def test_resume_only_and_no_targets():
+    result = ga.build_analysis(ga.parse_extraction(json.dumps(payload())), False)
+    assert result["resume_score"] == 75
+    assert result["missing_resume_skills"] == ["Docker"]
+    assert result["match_percentage"] is None
+    empty = ga.parse_extraction(json.dumps(payload(resume_skills=[], jd_skills=[], missing_resume_skills=[])))
+    assert ga.build_analysis(empty, True)["match_percentage"] is None
+    assert ga.build_analysis(empty, False)["resume_score"] is None
+
+
+@pytest.mark.parametrize("raw", ["", "not json", "{}", "[]", json.dumps(payload(resume_skills="Python")),
+                                  json.dumps(payload(feedback="")), json.dumps(payload(jd_skills=[123])),
+                                  json.dumps(payload(match_percentage=999)), json.dumps(payload(resume_skills=[" "]))])
+def test_invalid_response_is_explicit_error(raw):
+    with pytest.raises(ga.AnalysisError):
+        ga.parse_extraction(raw)
+
+
+def test_fenced_json():
+    assert ga.parse_extraction("```json\n" + json.dumps(payload()) + "\n```").profession == "Developer"
+
+
+def test_retry_then_success(monkeypatch):
+    model = Mock()
+    model.generate_content.side_effect = [exceptions.ServiceUnavailable("busy"),
+                                          SimpleNamespace(text=json.dumps(payload()))]
+    sleep = Mock()
+    monkeypatch.setattr(ga.time, "sleep", sleep)
+    monkeypatch.setattr(ga, "_get_model", lambda: model)
+    result = ga.analyze_resume("Python, JS, C++", "Python, JavaScript, C#, Docker")
+    assert result["match_percentage"] == 50
+    assert model.generate_content.call_count == 2
+    assert model.generate_content.call_args.kwargs["request_options"] == {"timeout": 30, "retry": None}
+    sleep.assert_called_once_with(1)
+
+
+def test_retry_bounded(monkeypatch):
+    model = Mock()
+    model.generate_content.side_effect = exceptions.DeadlineExceeded("slow")
+    monkeypatch.setattr(ga.time, "sleep", Mock())
+    with pytest.raises(ga.AnalysisError, match="timed out"):
+        ga._request(model, "prompt")
+    assert model.generate_content.call_count == ga.MAX_ATTEMPTS
+
+
+def test_non_retryable_error_not_repeated(monkeypatch):
+    model = Mock()
+    model.generate_content.side_effect = exceptions.PermissionDenied("private details")
+    monkeypatch.setattr(ga.time, "sleep", Mock())
+    with pytest.raises(ga.AnalysisError) as err:
+        ga._request(model, "prompt")
+    assert "private details" not in str(err.value)
+    assert model.generate_content.call_count == 1
+
+
+def test_invalid_input_avoids_api(monkeypatch):
+    get_model = Mock()
+    monkeypatch.setattr(ga, "_get_model", get_model)
+    with pytest.raises(ValueError):
+        ga.analyze_resume(" ")
+    with pytest.raises(ga.AnalysisError):
+        ga.analyze_resume("Python", "x" * 20001)
+    get_model.assert_not_called()
+
+
+def test_legacy_helpers_reuse_validated_workflow(monkeypatch):
+    from utils import gemini_feedback, jd_analyzer
+
+    analyze = Mock(return_value={"feedback": "Practice Docker."})
+    monkeypatch.setattr(gemini_feedback, "analyze_resume", analyze)
+    assert gemini_feedback.get_resume_feedback("resume", "jd") == "Practice Docker."
+    analyze.assert_called_once_with("resume", "jd")
+    monkeypatch.setattr(jd_analyzer, "_get_model", Mock())
+    monkeypatch.setattr(jd_analyzer, "_request", lambda *args: '{"skills":["JS","JavaScript"]}')
+    assert jd_analyzer.analyze_jd("JavaScript required") == {"skills": ["JS"]}
+    monkeypatch.setattr(jd_analyzer, "_request", lambda *args: '{"skills":"wrong"}')
+    with pytest.raises(ga.AnalysisError):
+        jd_analyzer.analyze_jd("JavaScript required")

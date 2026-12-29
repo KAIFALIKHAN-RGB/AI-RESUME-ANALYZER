@@ -1,27 +1,43 @@
-"""
-Analyzes skills found in resume text against a predefined skills list.
-"""
+"""Normalize skill names without conflating related but distinct skills."""
+import re
+import unicodedata
 
 from analyzer.skills_list import SKILLS
 
+ALIASES = {
+    "js": "javascript", "java script": "javascript",
+    "ts": "typescript", "type script": "typescript",
+    "react.js": "react", "reactjs": "react", "react js": "react",
+    "nodejs": "node.js", "node js": "node.js",
+    "postgres": "postgresql", "ms sql": "sql server",
+    "microsoft sql server": "sql server",
+    "py": "python", "python 3": "python", "python3": "python",
+    "c sharp": "c#", "c plus plus": "c++",
+    "dotnet": ".net", "dot net": ".net",
+    "ml": "machine learning", "rest api": "rest apis",
+    "restful api": "rest apis", "restful apis": "rest apis",
+}
+
+
+def skill_key(value):
+    key = " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+    return ALIASES.get(key, key)
+
+
+def unique_skills(skills):
+    """Return the first display spelling for each canonical skill."""
+    unique = {}
+    for skill in skills:
+        display = " ".join(skill.split())
+        if display:
+            unique.setdefault(skill_key(display), display)
+    return list(unique.values())
+
 
 def analyze_skills(text):
-    """
-    Compare resume text against the shared SKILLS list.
-
-    Args:
-        text (str): Lowercased resume text.
-
-    Returns:
-        tuple: (found_skills, missing_skills, all_skills)
-    """
-    found_skills = []
-    missing_skills = []
-
-    for skill in SKILLS:
-        if skill in text:
-            found_skills.append(skill)
-        else:
-            missing_skills.append(skill)
-
-    return found_skills, missing_skills, SKILLS
+    """Legacy keyword helper; use boundaries instead of substring matching."""
+    text = unicodedata.normalize("NFKC", text).casefold()
+    found = [skill for skill in SKILLS
+             if re.search(r"(?<![\w+#])" + re.escape(skill) + r"(?![\w+#])", text)]
+    missing = [skill for skill in SKILLS if skill not in found]
+    return found, missing, SKILLS

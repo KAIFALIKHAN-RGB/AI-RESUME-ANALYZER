@@ -60,6 +60,8 @@ cd AI-RESUME-ANALYZER
 Install dependencies:
 
 pip install -r requirements.txt
+
+Set the `GEMINI_API_KEY` environment variable or set it in local Streamlit secrets; never commit the key.
 ---
 
 ## ▶️ Run the Application
@@ -73,7 +75,7 @@ The application will open automatically in your browser.
 
 1. Upload your resume (PDF or DOCX).
 2. (Optional) Paste a Job Description.
-3. Click Analyze Resume.
+3. Read the privacy notice and give consent, then click **Analyze Resume**.
 4. View:
    - Resume Score
    - Profession Detection
@@ -82,6 +84,28 @@ The application will open automatically in your browser.
    - Strengths & Weaknesses
    - AI Feedback
    - JD Match Percentage
+
+---
+
+## Scoring, reliability and privacy
+
+- Gemini extracts skills and feedback; Pydantic validates the response. Invalid or empty output is an explicit error, not a zero score.
+- Python deduplicates and normalizes known skill aliases (for example JS / JavaScript), then computes coverage as matched unique target skills / unique target skills × 100.
+- With a JD, targets are AI-extracted required skills. Without a JD, targets are the union of identified resume skills and AI-suggested missing role skills. No targets means N/A, not a perfect or zero score.
+- This is estimated skill coverage, not an ATS score or hiring probability. Extraction is model-based and can change between calls; the formula is deterministic for the same extracted lists. Alias matching is conservative, not semantic equivalence.
+- A successful result is reused only in the current Streamlit session and for identical inputs. Changing inputs or withdrawing consent clears it from the session cache. Failed calls can be retried.
+- Requests use a 30-second timeout per attempt and up to three attempts for transient errors, with short backoff. Provider-side processing and retries may still incur charges.
+- PDF/DOCX uploads are limited to 5 MB, text-based PDFs to 50 pages, extracted resume text to 40,000 characters and JD text to 20,000 characters. Corrupt, encrypted or empty documents are rejected. Scanned PDFs require OCR outside the app.
+- With consent, extracted text is sent to Google Gemini. Avoid uploading personal or sensitive information; Google's handling of requests is governed by its own policies. No cross-user analysis cache is used.
+
+## Tests
+
+```bash
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -q
+```
+
+Tests mock Gemini; no API key or real resume is needed. GitHub Actions runs the suite on pull requests and relevant branch pushes.
 
 ---
 

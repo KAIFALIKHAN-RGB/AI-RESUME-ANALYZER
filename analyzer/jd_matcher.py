@@ -1,34 +1,16 @@
-"""
-Matches resume skills against skills found in a job description (JD).
-"""
+"""Compare normalized, extracted skills using deterministic Python logic."""
+from analyzer.skill_matcher import analyze_skills, skill_key, unique_skills
+from analyzer.scorer import calculate_score
 
-from analyzer.skills_list import SKILLS
+
+def match_skills(resume_skills, target_skills):
+    present = {skill_key(item) for item in resume_skills}
+    target = unique_skills(target_skills)
+    matched = [item for item in target if skill_key(item) in present]
+    missing = [item for item in target if skill_key(item) not in present]
+    return matched, missing, calculate_score(matched, len(target))
 
 
 def jd_match(resume_text, jd_text):
-    """
-    Compare resume text against skills mentioned in the job description.
-
-    Args:
-        resume_text (str): Lowercased resume text.
-        jd_text (str): Raw job description text.
-
-    Returns:
-        tuple: (matched_skills, missing_skills, match_percentage)
-    """
-    jd_text = jd_text.lower()
-
-    matched_skills = []
-    missing_skills = []
-
-    for skill in SKILLS:
-        if skill in jd_text:
-            if skill in resume_text:
-                matched_skills.append(skill)
-            else:
-                missing_skills.append(skill)
-
-    total = len(matched_skills) + len(missing_skills)
-    match_percentage = (len(matched_skills) / total) * 100 if total > 0 else 0.0
-
-    return matched_skills, missing_skills, match_percentage
+    """Legacy keyword interface; main app uses extracted skill lists."""
+    return match_skills(analyze_skills(resume_text)[0], analyze_skills(jd_text)[0])

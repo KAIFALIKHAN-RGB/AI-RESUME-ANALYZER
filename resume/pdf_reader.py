@@ -1,32 +1,19 @@
-"""
-Extracts text content from PDF resume files.
-"""
+"""Extract text from a bounded, text-based PDF."""
+from PyPDF2 import PdfReader
 
-import PyPDF2
+from resume.validation import MAX_PDF_PAGES, validate_text
 
 
 def extract_pdf_text(uploaded_file):
-    """
-    Extract all text from a PDF file.
-
-    Args:
-        uploaded_file: Streamlit UploadedFile object.
-
-    Returns:
-        str: Extracted text, or empty string if extraction fails.
-    """
-    text = ""
-
     try:
-        pdf_reader = PyPDF2.PdfReader(uploaded_file)
-
-        for page in pdf_reader.pages:
-            page_text = page.extract_text()
-
-            if page_text:
-                text += page_text
-
-    except Exception as e:
-        raise ValueError(f"Could not read PDF file: {e}") from e
-
-    return text
+        reader = PdfReader(uploaded_file)
+        if reader.is_encrypted:
+            raise ValueError("Password-protected PDFs are not supported.")
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise ValueError(f"PDF must have at most {MAX_PDF_PAGES} pages.")
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("Could not read PDF file.") from exc
+    return validate_text(text)
