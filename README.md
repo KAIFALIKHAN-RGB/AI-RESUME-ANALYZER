@@ -109,7 +109,13 @@ Tests mock Gemini; no API key or real resume is needed. GitHub Actions runs the 
 
 ---
 
-## 📸 Screenshots
+## Interface
+
+The Streamlit app uses a warm editorial theme with locally hosted Playfair Display and Inter fonts (SIL Open Font License; copies in `static/fonts/`). The presentation layer is configured in `.streamlit/config.toml` and `assets/editorial.css`. The analysis, scoring, validation and privacy workflow are unchanged.
+
+## 📸 Screenshots (previous interface)
+
+These screenshots show the original layout and workflow; the current interface uses the editorial theme described above.
 
 ### 🏠 Home Page
 

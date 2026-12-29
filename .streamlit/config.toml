@@ -1,0 +1,51 @@
+[theme]
+base = "light"
+primaryColor = "#A34F32"
+backgroundColor = "#F7F3EA"
+secondaryBackgroundColor = "#FCF9F3"
+textColor = "#282520"
+font = "Inter, sans-serif"
+headingFont = "Playfair Display, serif"
+headingFontWeights = [400, 400, 400]
+baseRadius = "0.5rem"
+buttonRadius = "0.4rem"
+borderColor = "#D8D0C2"
+showWidgetBorder = true
+greenColor = "#507258"
+greenBackgroundColor = "#E7EFE5"
+greenTextColor = "#31513A"
+redColor = "#A34F32"
+redBackgroundColor = "#F6E7DF"
+redTextColor = "#803A24"
+yellowBackgroundColor = "#F3EBD8"
+yellowTextColor = "#6D522C"
+blueBackgroundColor = "#E9E9E0"
+blueTextColor = "#444A3A"
+linkColor = "#A34F32"
+
+[[theme.fontFaces]]
+family = "Playfair Display"
+url = "app/static/fonts/playfair-regular.woff"
+weight = "400"
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Playfair Display"
+url = "app/static/fonts/playfair-italic.woff"
+weight = "400"
+style = "italic"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/fonts/inter-regular.woff"
+weight = "400"
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/fonts/inter-bold.woff"
+weight = "700"
+style = "normal"
+
+[server]
+enableStaticServing = true
