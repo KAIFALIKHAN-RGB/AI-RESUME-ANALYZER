@@ -102,7 +102,10 @@ if analysis is not None:
     match_percentage = analysis["match_percentage"]
     resume_score = analysis["resume_score"]
     role_only = analysis.get("target_kind") == "role"
-    target_available = bool(matched_skills or jd_missing_skills)
+    exact_skills = analysis["exact_skills"]
+    covered_skills = analysis["covered_skills"]
+    related_skills = analysis["related_skills"]
+    target_available = bool(matched_skills or jd_missing_skills or related_skills)
     score = match_percentage if jd_text else resume_score
     found_skills = matched_skills if jd_text else skills
     missing_skills = jd_missing_skills if jd_text else missing_resume_skills
@@ -111,13 +114,11 @@ if analysis is not None:
     st.header("Your analysis")
     with st.container(key="metrics-panel"):
         metric_cols = st.columns(4, gap="small")
-        metric_cols[0].metric("Resume Score", format_score(score))
-        metric_cols[1].metric("Found Skills", len(found_skills))
-        metric_cols[2].metric("Missing Skills", len(missing_skills))
-        if jd_text:
-            metric_cols[3].metric("Est. Role Match" if role_only else "JD Match", format_score(match_percentage))
-        else:
-            metric_cols[3].metric("JD Match", "N/A")
+        score_label = ("Est. Role Match" if role_only else "JD Match") if jd_text else "Resume Score"
+        metric_cols[0].metric(score_label, format_score(score))
+        metric_cols[1].metric("Matched Skills" if jd_text else "Found Skills", len(found_skills))
+        metric_cols[2].metric("Related Skills", len(related_skills))
+        metric_cols[3].metric("Missing Skills", len(missing_skills))
 
     with st.container(key="skill-panel", border=True):
         st.subheader("Skill coverage")
@@ -132,6 +133,7 @@ if analysis is not None:
             st.caption("Matched / identified target skills × 100. Without a JD, targets are "
                        "detected resume skills plus AI-suggested role gaps. This is estimated "
                        "skill coverage, not an ATS or hiring probability score.")
+        st.caption("Exact and evidence-based matches count toward coverage. Related skills do not count.")
         st.markdown("**Detected profession**")
         st.text(profession)
         if jd_text:
@@ -142,19 +144,32 @@ if analysis is not None:
                 st.info("No resume skills identified.")
         found_col, missing_col = st.columns(2, gap="medium")
         with found_col:
-            st.markdown("**Matched skills**" if jd_text else "**Skills found**")
-            if found_skills:
-                skill_tags(found_skills, "matched")
+            st.markdown("**Exact matches**" if jd_text else "**Skills found**")
+            display_skills = exact_skills if jd_text else skills
+            if display_skills:
+                skill_tags(display_skills, "matched")
             elif jd_text and not target_available:
                 st.info("No target skills to compare. Your extracted resume skills are shown above.")
             else:
-                st.info("No matching skills found.")
+                st.info("No exact matches." if jd_text else "No resume skills identified.")
+            if covered_skills:
+                st.markdown("**Evidence-based matches**")
+                skill_tags([f"{target} ← {', '.join(evidence)}"
+                            for target, evidence in covered_skills.items()], "matched")
         with missing_col:
+            st.markdown("**Related skills (not counted)**")
+            if related_skills:
+                skill_tags([f"{target} ← {', '.join(evidence)}"
+                            for target, evidence in related_skills.items()], "related")
+            else:
+                st.caption("None identified.")
             st.markdown("**Suggested role gaps**" if role_only else ("**Missing JD skills**" if jd_text else "**Suggested skill gaps**"))
             if missing_skills:
                 skill_tags(missing_skills, "missing")
+            elif related_skills:
+                st.info("No additional gaps identified; related skills still need verification.")
             elif score is not None:
-                st.success("All identified target skills are present.")
+                st.success("All identified target skills are covered.")
             else:
                 st.info("No target skills available for comparison.")
 
@@ -180,6 +195,7 @@ if analysis is not None:
         else:
             st.warning("Consider developing more relevant skills for your target role.")
         with st.expander("View Gemini AI Feedback"):
+            st.caption("AI-generated feedback may differ from the rule-based skill coverage above.")
             st.markdown(analysis["feedback"])
 
 st.html('<footer class="editorial-footer">Made by Kaif · Python &amp; Streamlit</footer>')

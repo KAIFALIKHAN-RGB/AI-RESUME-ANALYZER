@@ -5,7 +5,7 @@ import time
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from analyzer.jd_matcher import match_skills
+from analyzer.jd_matcher import match_skill_evidence
 from analyzer.skill_matcher import unique_skills
 from analyzer.target_mode import target_mode
 from resume.validation import validate_text, MAX_JD_CHARS
@@ -108,15 +108,16 @@ def build_analysis(extraction, has_jd, *, role_only=False):
     resume = result["resume_skills"]
     # In resume-only mode, score coverage of detected + suggested role skills.
     role_targets = unique_skills(resume + result["missing_resume_skills"])
-    _, missing_role, resume_score = match_skills(resume, role_targets)
-    result.update(missing_resume_skills=missing_role, resume_score=resume_score)
+    role_result = match_skill_evidence(resume, role_targets)
+    result.update(missing_resume_skills=role_result["missing_skills"],
+                  resume_score=role_result["match_percentage"])
     if has_jd:
-        matched, missing, score = match_skills(resume, result["jd_skills"])
+        result.update(match_skill_evidence(resume, result["jd_skills"]))
     else:
         result["jd_skills"] = []
-        matched, missing, score = [], [], None
-    result.update(matched_skills=matched, missing_skills=missing, match_percentage=score,
-                  target_kind="role" if role_only else ("jd" if has_jd else "resume"))
+        result.update(role_result)
+        result["match_percentage"] = None
+    result["target_kind"] = "role" if role_only else ("jd" if has_jd else "resume")
     return result
 
 
@@ -151,6 +152,10 @@ Return a JSON object with exactly these fields:
 {"profession":"...", "resume_skills":[], "jd_skills":[],
  "missing_resume_skills":[], "strengths":[], "weaknesses":[], "feedback":"..."}
 Do not provide numeric scores or claim ATS accuracy.
+For feedback, distinguish explicit skills from broader capabilities and related experience.
+ChromaDB is evidence of using vector databases; FastAPI and REST APIs are evidence of APIs.
+RAG and Gemini API experience are related to LLMs, not proof of LLM fundamentals.
+Do not describe a broader capability supported by specific explicit evidence as wholly absent.
 """ + target_instruction + "\nInput data (JSON):\n" + json.dumps(
         {"resume": resume_text, "target": jd_text, "target_kind": mode},
         ensure_ascii=False,

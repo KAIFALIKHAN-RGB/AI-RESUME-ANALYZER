@@ -14,7 +14,16 @@ ALIASES = {
     "py": "python", "python 3": "python", "python3": "python",
     "c sharp": "c#", "c plus plus": "c++",
     "dotnet": ".net", "dot net": ".net",
-    "ml": "machine learning", "rest api": "rest apis",
+    "ml": "machine learning", "dl": "deep learning",
+    "rag": "retrieval-augmented generation",
+    "retrieval augmented generation": "retrieval-augmented generation",
+    "llm": "large language models", "llms": "large language models",
+    "large language model": "large language models",
+    "nlp": "natural language processing",
+    "vector db": "vector databases", "vector dbs": "vector databases",
+    "vector database": "vector databases",
+    "api": "apis", "rest api": "rest apis",
+    "google gemini api": "gemini api",
     "restful api": "rest apis", "restful apis": "rest apis",
 }
 

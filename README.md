@@ -77,10 +77,10 @@ The application will open automatically in your browser.
 2. (Optional) Enter a job title (e.g. AI Engineer) or paste a full Job Description.
 3. Read the privacy notice and give consent, then click **Analyze Resume**.
 4. View:
-   - Resume Score
+   - Estimated role match, JD match, or resume-only coverage
    - Profession Detection
    - Skills Extracted
-   - Missing Skills
+   - Exact and evidence-based matches, related skills, and missing skills
    - Strengths & Weaknesses
    - AI Feedback
    - JD Match Percentage
@@ -90,9 +90,9 @@ The application will open automatically in your browser.
 ## Scoring, reliability and privacy
 
 - Gemini extracts skills and feedback; Pydantic validates the response. Invalid or empty output is an explicit error, not a zero score.
-- Python deduplicates and normalizes known skill aliases (for example JS / JavaScript), then computes coverage as matched unique target skills / unique target skills × 100.
+- Python deduplicates and normalizes known skill aliases (for example JS / JavaScript), then computes coverage as matched unique target skills / unique target skills × 100. Exact aliases and explicit directional evidence count as matches; related experience does not.
 - Short inputs recognizable as job titles (e.g. AI Engineer) use AI-suggested typical role skills and display an **estimated role match**, not a JD match. A full JD uses only its explicitly stated required skills. Without a target, targets are the union of identified resume skills and AI-suggested missing role skills. No targets means N/A, not a perfect or zero score.
-- This is estimated skill coverage, not an ATS score or hiring probability. Extraction is model-based and can change between calls; the formula is deterministic for the same extracted lists. Alias matching is conservative, not semantic equivalence.
+- This is estimated skill coverage, not an ATS score or hiring probability. Extraction is model-based and can change between calls; the formula is deterministic for the same extracted lists. The curated evidence rules in `analyzer/jd_matcher.py` recognize specific tools for broader requirements (e.g. ChromaDB → vector databases, FastAPI → APIs). The reverse does not hold. RAG or Gemini API experience is related to LLMs, not evidence of general LLM fundamentals. Related and missing targets remain in the denominator; related targets are shown separately and earn no credit. These rules are intentionally incomplete, not a universal semantic matcher. AI feedback is generated separately and may differ from the rule-based results.
 - A successful result is reused only in the current Streamlit session and for identical inputs. Changing inputs or withdrawing consent clears it from the session cache. Failed calls can be retried.
 - Requests use a 30-second timeout per attempt and up to three attempts for transient errors, with short backoff. Provider-side processing and retries may still incur charges.
 - PDF/DOCX uploads are limited to 5 MB, text-based PDFs to 50 pages, extracted resume text to 40,000 characters and JD text to 20,000 characters. Corrupt, encrypted or empty documents are rejected. Scanned PDFs require OCR outside the app.
