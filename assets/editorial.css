@@ -112,6 +112,11 @@
     border-color: #C6D3C1;
     color: #31513A;
 }
+.editorial-chip--related {
+    background: #F5EED8;
+    border-color: #DDD0AC;
+    color: #695324;
+}
 .editorial-chip--missing {
     background: #F6E7DF;
     border-color: #E4C5B4;

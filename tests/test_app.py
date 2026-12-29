@@ -24,6 +24,7 @@ def test_upload_consent_counts_and_reruns(monkeypatch):
         "resume_score": 100.0, "match_percentage": 600 / 7,
         "strengths": ["Skills"], "weaknesses": ["Gap"], "feedback": "Practice.",
     }
+    result.update(exact_skills=result["matched_skills"], covered_skills={}, related_skills={})
     analyze = Mock(return_value=result)
     monkeypatch.setattr(ga, "analyze_resume", analyze)
     app = AppTest.from_file("app.py").run()
@@ -39,7 +40,7 @@ def test_upload_consent_counts_and_reruns(monkeypatch):
     assert not app.exception
     assert not app.error or all(item.value == "Kubernetes" for item in app.error)
     metrics = {item.label: item.value for item in app.metric}
-    assert metrics["Found Skills"] == "6"
+    assert metrics["Matched Skills"] == "6"
     assert metrics["Missing Skills"] == "1"
     assert analyze.call_count == 1
     app.run()
@@ -62,6 +63,7 @@ def test_role_title_result_is_labeled_as_estimate(monkeypatch):
         "resume_score": 100.0, "match_percentage": 50.0, "target_kind": "role",
         "strengths": ["Python"], "weaknesses": ["Docker"], "feedback": "Practice Docker.",
     }
+    result.update(exact_skills=result["matched_skills"], covered_skills={}, related_skills={})
     analyze = Mock(return_value=result)
     monkeypatch.setattr(ga, "analyze_resume", analyze)
     app = AppTest.from_file("app.py").run()
@@ -73,7 +75,9 @@ def test_role_title_result_is_labeled_as_estimate(monkeypatch):
     metrics = {item.label: item.value for item in app.metric}
     assert metrics["Est. Role Match"] == "50.00%"
     assert "JD Match" not in metrics
-    assert metrics["Found Skills"] == "1"
+    assert "Resume Score" not in metrics
+    assert metrics["Related Skills"] == "0"
+    assert metrics["Matched Skills"] == "1"
     assert metrics["Missing Skills"] == "1"
     assert any("not employer-specific JD requirements" in item.value for item in app.caption)
     analyze.assert_called_once()
@@ -87,6 +91,7 @@ def test_no_jd_targets_does_not_report_no_resume_skills(monkeypatch):
         "match_percentage": None, "target_kind": "jd", "strengths": [],
         "weaknesses": [], "feedback": "Paste a full JD.",
     }
+    result.update(exact_skills=[], covered_skills={}, related_skills={})
     monkeypatch.setattr(ga, "analyze_resume", Mock(return_value=result))
     app = AppTest.from_file("app.py").run()
     app.get("file_uploader")[0].upload("resume.docx", sample_resume()).run()
@@ -98,3 +103,25 @@ def test_no_jd_targets_does_not_report_no_resume_skills(monkeypatch):
     assert metrics["JD Match"] == "N/A"
     assert any("No target skills to compare" in item.value for item in app.info)
     assert not any(item.value == "No matching skills found." for item in app.info)
+
+
+def test_evidence_dashboard_has_separate_counts(monkeypatch):
+    extraction = ga.Extraction(
+        profession="AI Engineer", resume_skills=["ChromaDB", "Gemini API", "Python"],
+        jd_skills=["Vector Databases", "LLMs", "Python", "Docker"], missing_resume_skills=[],
+        strengths=[], weaknesses=[], feedback="Practice Docker.",
+    )
+    result = ga.build_analysis(extraction, True, role_only=True)
+    monkeypatch.setattr(ga, "analyze_resume", Mock(return_value=result))
+    app = AppTest.from_file("app.py").run()
+    app.get("file_uploader")[0].upload("resume.docx", sample_resume()).run()
+    app.text_area[0].set_value("AI Engineer").run()
+    app.checkbox[0].check().run()
+    app.button[0].click().run()
+    assert not app.exception
+    assert {item.label: item.value for item in app.metric} == {
+        "Est. Role Match": "50.00%", "Matched Skills": "2",
+        "Related Skills": "1", "Missing Skills": "1",
+    }
+    assert any("Evidence-based matches" in item.value for item in app.markdown)
+    assert any("Related skills (not counted)" in item.value for item in app.markdown)

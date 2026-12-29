@@ -164,3 +164,74 @@ def test_full_jd_without_required_skills_stays_unscored(monkeypatch):
     assert result["target_kind"] == "jd"
     assert result["match_percentage"] is None
     assert "Do not invent requirements" in model.generate_content.call_args.args[0]
+
+
+def test_directional_evidence_and_related_skills():
+    from analyzer.jd_matcher import match_skill_evidence
+
+    result = match_skill_evidence(
+        ["Python", "RAG", "ChromaDB", "FastAPI", "REST APIs", "Gemini API", "Sentence Transformers"],
+        ["Python", "Retrieval Augmented Generation", "Vector Databases", "APIs", "LLMs",
+         "NLP", "Docker", "PyTorch", "vector db"],
+    )
+    assert result["exact_skills"] == ["Python", "Retrieval Augmented Generation"]
+    assert result["covered_skills"] == {
+        "Vector Databases": ["ChromaDB"], "APIs": ["FastAPI", "REST APIs"],
+    }
+    assert result["related_skills"] == {"LLMs": ["RAG", "Gemini API"],
+                                        "NLP": ["RAG", "Sentence Transformers"]}
+    assert result["missing_skills"] == ["Docker", "PyTorch"]
+    assert result["match_percentage"] == 50
+
+
+def test_broad_evidence_does_not_prove_specific_tool():
+    from analyzer.jd_matcher import match_skill_evidence
+
+    result = match_skill_evidence(["Vector Databases", "APIs", "LLMs"],
+                                  ["ChromaDB", "FastAPI", "Gemini API"])
+    assert result["missing_skills"] == ["ChromaDB", "FastAPI", "Gemini API"]
+    assert result["match_percentage"] == 0
+
+
+@pytest.mark.parametrize("role_only", [True, False])
+def test_role_and_jd_use_same_evidence_rules(role_only):
+    extraction = ga.parse_extraction(json.dumps(payload(
+        resume_skills=["Python", "ChromaDB", "Gemini API"],
+        jd_skills=["Python", "Vector Databases", "LLMs", "Docker"])))
+    result = ga.build_analysis(extraction, True, role_only=role_only)
+    assert result["matched_skills"] == ["Python", "Vector Databases"]
+    assert result["related_skills"] == {"LLMs": ["Gemini API"]}
+    assert result["missing_skills"] == ["Docker"]
+    assert result["match_percentage"] == 50
+
+
+def test_related_only_is_not_full_coverage():
+    from analyzer.jd_matcher import match_skill_evidence
+
+    result = match_skill_evidence(["RAG"], ["LLMs"])
+    assert result["matched_skills"] == []
+    assert result["missing_skills"] == []
+    assert result["related_skills"] == {"LLMs": ["RAG"]}
+    assert result["match_percentage"] == 0
+    assert match_skills(["RAG"], ["LLMs"]) == ([], ["LLMs"], 0)
+
+
+def test_ai_engineer_reported_false_negative_regression():
+    # Reproduce the reported skill lists, not a live model response.
+    resume = ["Python", "Java", "SQL", "C", "HTML", "CSS", "RAG", "Vector Embeddings",
+              "Sentence Transformers", "ChromaDB", "Gemini API", "Prompt Engineering",
+              "FastAPI", "Pydantic", "REST APIs", "Pytest", "JavaScript", "React.js",
+              "Node.js", "Express.js", "Streamlit", "MySQL", "Git", "GitHub"]
+    targets = ["RAG", "Python", "Machine Learning", "Deep Learning", "PyTorch",
+               "TensorFlow", "Natural Language Processing", "Large Language Models",
+               "Vector Databases", "LangChain", "MLOps", "APIs", "Docker", "Cloud Platforms"]
+    extraction = ga.parse_extraction(json.dumps(payload(resume_skills=resume, jd_skills=targets)))
+    result = ga.build_analysis(extraction, True, role_only=True)
+    assert result["matched_skills"] == ["RAG", "Python", "Vector Databases", "APIs"]
+    assert set(result["related_skills"]) == {
+        "Machine Learning", "Deep Learning", "Natural Language Processing",
+        "Large Language Models", "LangChain",
+    }
+    assert result["missing_skills"] == ["PyTorch", "TensorFlow", "MLOps", "Docker", "Cloud Platforms"]
+    assert result["match_percentage"] == pytest.approx(400 / 14)
+    assert len(result["matched_skills"]) + len(result["related_skills"]) + len(result["missing_skills"]) == len(targets)
