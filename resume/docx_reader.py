@@ -1,34 +1,17 @@
-"""
-Extracts text content from DOCX resume files.
-"""
-
+"""Extract text from DOCX paragraphs and tables."""
 import docx
+
+from resume.validation import validate_text
 
 
 def extract_docx_text(uploaded_file):
-    """
-    Extract all text from a DOCX file, including tables.
-
-    Args:
-        uploaded_file: Streamlit UploadedFile object.
-
-    Returns:
-        str: Extracted text, or raises ValueError if file is unreadable.
-    """
     try:
-        doc = docx.Document(uploaded_file)
-
-        full_text = []
-
-        for para in doc.paragraphs:
-            full_text.append(para.text)
-
-        for table in doc.tables:
+        document = docx.Document(uploaded_file)
+        parts = [para.text for para in document.paragraphs]
+        for table in document.tables:
             for row in table.rows:
                 for cell in row.cells:
-                    full_text.append(cell.text)
-
-        return "\n".join(full_text)
-
-    except Exception as e:
-        raise ValueError(f"Could not read DOCX file: {e}") from e
+                    parts.append(cell.text)
+    except Exception as exc:
+        raise ValueError("Could not read DOCX file.") from exc
+    return validate_text("\n".join(parts))
