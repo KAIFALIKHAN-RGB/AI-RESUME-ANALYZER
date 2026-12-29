@@ -1,3 +1,6 @@
+from html import escape
+from pathlib import Path
+
 import streamlit as st
 from resume.pdf_reader import extract_pdf_text
 from resume.docx_reader import extract_docx_text
@@ -8,54 +11,44 @@ from utils.session_analysis import input_key, sync_result, analyze_once
 
 
 st.set_page_config(
-    page_title="AI-Powered Resume Analyzer",
-    page_icon="📄",
-    layout="wide"
+    page_title="AI Resume Analyzer",
+    page_icon=":material/article:",
+    layout="wide",
+    initial_sidebar_state="collapsed",
 )
 
-with st.sidebar:
-
-    st.header("About")
-
-    st.write(
-        """
-        Upload your resume and compare it
-        against a job description.
-        """
-    )
-
-st.markdown("""
-<div style='text-align:center'>
-<h1>📄 AI Resume Analyzer</h1>
-<h4>Get Resume Score, Skill Analysis & JD Match Percentage</h4>
+st.html(Path(__file__).parent / "assets" / "editorial.css")
+st.html("""
+<div class="editorial-mast">
+    <span class="editorial-brand">Resume Analyzer.</span>
+    <span class="editorial-credit">Powered by Gemini</span>
 </div>
-""", unsafe_allow_html=True)
+<div class="editorial-hero">
+    <h1>Understand your resume.<br><em>Find your fit.</em></h1>
+    <p>Identify your skills, compare them with a job description,
+        and get actionable feedback for your next opportunity.</p>
+</div>
+""")
 
-col1, col2 = st.columns(2)
+col1, col2 = st.columns(2, gap="medium")
 with col1:
-
-    st.markdown(
-        """
-        ## Upload Your Resume
-        - Supported formats: PDF, DOCX
-        - Get insights on your skills and resume score
-        """
-    )
-    uploaded_file = st.file_uploader(
-        "Upload your resume (PDF, DOCX)",
-        type=["pdf", "docx"], max_upload_size=5
-    )
-
+    with st.container(key="upload-panel", border=True):
+        st.subheader("Your resume")
+        st.caption("Upload a text-based PDF or DOCX (up to 5 MB).")
+        uploaded_file = st.file_uploader(
+            "Upload your resume (PDF, DOCX)",
+            type=["pdf", "docx"], max_upload_size=5,
+            label_visibility="collapsed",
+        )
 with col2:
-
-    st.markdown(
-        """
-        ## Job Description
-        - Paste the job description here
-        - Only skills will be analyzed
-        """
-    )
-    jd_text = st.text_area("Paste the Job Description here", max_chars=MAX_JD_CHARS).strip()
+    with st.container(key="jd-panel", border=True):
+        st.subheader("Target role")
+        st.caption("Optional — paste a job description to compare required skills.")
+        jd_text = st.text_area(
+            "Paste the Job Description here", max_chars=MAX_JD_CHARS,
+            height=137, placeholder="Paste the job description…",
+            label_visibility="collapsed",
+        ).strip()
 
 
 # Consent is required before any resume or JD text is sent to Gemini.
@@ -68,19 +61,17 @@ valid_size = data is not None and 0 < len(data) <= MAX_FILE_BYTES
 key = input_key(uploaded_file.name, data, jd_text) if valid_size else None
 analysis = sync_result(st.session_state, key, consent)
 
-if uploaded_file is not None:
-    st.write("File Name:", uploaded_file.name)
-    if not valid_size:
-        st.error("Choose a non-empty PDF or DOCX file up to 5 MB.")
+if uploaded_file is not None and not valid_size:
+    st.error("Choose a non-empty PDF or DOCX file up to 5 MB.")
 
-if st.button("Analyze Resume", disabled=not (consent and valid_size)):
+if st.button("Analyze Resume", type="primary", width="stretch", disabled=not (consent and valid_size)):
     try:
         def run_analysis():
             suffix, stream = validated_upload(uploaded_file.name, data)
             text = extract_pdf_text(stream) if suffix == ".pdf" else extract_docx_text(stream)
             return analyze_resume(text, jd_text)
 
-        with st.spinner("🤖 Analyzing resume against job description..."):
+        with st.spinner("Analyzing your resume..."):
             analysis = analyze_once(st.session_state, key, consent, run_analysis)
     except (ValueError, AnalysisError) as exc:
         st.error(str(exc))
@@ -88,6 +79,19 @@ if st.button("Analyze Resume", disabled=not (consent and valid_size)):
     except Exception:
         st.error("Analysis failed. Please check the application configuration and try again.")
         st.stop()
+
+def format_score(value):
+    return "N/A" if value is None else f"{value:.2f}%"
+
+
+def skill_tags(values, variant="neutral"):
+    """Render only escaped skill labels, not model-supplied HTML."""
+    tags = "".join(
+        f'<span class="editorial-chip editorial-chip--{variant}">{escape(skill)}</span>'
+        for skill in values
+    )
+    st.html(f'<div class="editorial-chips">{tags}</div>')
+
 
 if analysis is not None:
     profession = analysis["profession"]
@@ -101,99 +105,73 @@ if analysis is not None:
     found_skills = matched_skills if jd_text else skills
     missing_skills = jd_missing_skills if jd_text else missing_resume_skills
 
-    def format_score(value):
-        return "N/A" if value is None else f"{value:.2f}%"
-
-    if jd_text:
-        st.subheader("JD Match Percentage")
-        if match_percentage is not None:
-            st.progress(int(match_percentage))
-            st.success(f"Match Percentage: {format_score(match_percentage)}")
+    st.divider()
+    st.header("Your analysis")
+    with st.container(key="metrics-panel"):
+        metric_cols = st.columns(4, gap="small")
+        metric_cols[0].metric("Resume Score", format_score(score))
+        metric_cols[1].metric("Found Skills", len(found_skills))
+        metric_cols[2].metric("Missing Skills", len(missing_skills))
+        if jd_text:
+            metric_cols[3].metric("JD Match", format_score(match_percentage))
         else:
-            st.info("No required skills were identified in the job description.")
-        st.subheader("Matched Skills")
-        if matched_skills:
-            col1, col2 = st.columns(2)
-            for i, skill in enumerate(matched_skills):
-                with (col1 if i % 2 == 0 else col2):
-                    st.success(skill)
+            metric_cols[3].metric("JD Match", "N/A")
+
+    with st.container(key="skill-panel", border=True):
+        st.subheader("Skill coverage")
+        if score is not None:
+            st.progress(int(score))
         else:
-            st.info("No matched JD skills found.")
-        st.subheader("Missing JD Skills")
-        if jd_missing_skills:
-            for skill in jd_missing_skills:
-                st.error(skill)
-        elif match_percentage is not None:
-            st.success("All identified required JD skills are present in your resume.")
+            st.info("Score unavailable: no target skills were identified.")
+        st.caption("Matched / identified target skills × 100. Without a JD, targets are "
+                   "detected resume skills plus AI-suggested role gaps. This is estimated "
+                   "skill coverage, not an ATS or hiring probability score.")
+        st.markdown("**Detected profession**")
+        st.text(profession)
+        if jd_text:
+            st.markdown("**Skills identified in your resume**")
+            if skills:
+                skill_tags(skills)
+            else:
+                st.info("No resume skills identified.")
+        found_col, missing_col = st.columns(2, gap="medium")
+        with found_col:
+            st.markdown("**Matched skills**" if jd_text else "**Skills found**")
+            if found_skills:
+                skill_tags(found_skills, "matched")
+            else:
+                st.info("No matching skills found.")
+        with missing_col:
+            st.markdown("**Missing JD skills**" if jd_text else "**Suggested skill gaps**")
+            if missing_skills:
+                skill_tags(missing_skills, "missing")
+            elif score is not None:
+                st.success("All identified target skills are present.")
+            else:
+                st.info("No target skills available for comparison.")
+
+    with st.container(key="review-panel", border=True):
+        strengths_col, weaknesses_col = st.columns(2, gap="medium")
+        with strengths_col:
+            st.subheader("Strengths")
+            for strength in analysis["strengths"]:
+                st.markdown("- " + strength)
+        with weaknesses_col:
+            st.subheader("Areas for improvement")
+            for weakness in analysis["weaknesses"]:
+                st.markdown("- " + weakness)
+
+    with st.container(key="feedback-panel", border=True):
+        st.subheader("Recommendation")
+        if score is None:
+            st.info("Add a clearer resume or job description to calculate skill coverage.")
+        elif score >= 80:
+            st.success("Your resume is well-aligned with the identified target skills.")
+        elif score >= 50:
+            st.warning("Your resume has some of the required skills, with room for improvement.")
         else:
-            st.info("No target skills available for comparison.")
+            st.warning("Consider developing more relevant skills for your target role.")
+        with st.expander("View Gemini AI Feedback"):
+            st.markdown(analysis["feedback"])
 
-    st.subheader("🎯 Detected Profession")
-    st.success(profession)
-
-    st.subheader("🛠 Skills Identified")
-    for skill in skills:
-        st.info(skill)
-
-    st.subheader("💪 Strengths")
-    for strength in analysis["strengths"]:
-        st.success(strength)
-
-    st.subheader("⚠ Areas for Improvement")
-    for weakness in analysis["weaknesses"]:
-        st.warning(weakness)
-
-    with st.expander("View Gemini AI Feedback"):
-        st.markdown(analysis["feedback"])
-
-    st.subheader("📊 Resume Metrics Dashboard")
-    metric_cols = st.columns(4)
-    metric_cols[0].metric("Resume Score", format_score(score))
-    metric_cols[1].metric("Found Skills", len(found_skills))
-    metric_cols[2].metric("Missing Skills", len(missing_skills))
-    if jd_text:
-        metric_cols[3].metric("JD Match", format_score(match_percentage),
-                              f"{len(matched_skills)} skills matched" if match_percentage is not None else None)
-    else:
-        metric_cols[3].metric("JD Match", "N/A", "Add a job description")
-
-    st.subheader("Skills Found in Resume")
-    if found_skills:
-        for skill in found_skills:
-            st.success(skill)
-    else:
-        st.warning("No matching skills found.")
-
-    st.subheader("Skills Missing from Resume")
-    if missing_skills:
-        for skill in missing_skills:
-            st.error(skill)
-    elif score is not None:
-        st.success("All identified target skills are present.")
-    else:
-        st.info("No target skills available for comparison.")
-
-    st.subheader("📜 Resume Score")
-    if score is not None:
-        st.progress(int(score))
-        st.success(f"Your Resume Score is: {format_score(score)}")
-    else:
-        st.info("Score unavailable: no target skills were identified.")
-    st.caption("Score = matched / identified target skills × 100. "
-               "Without a JD, targets are detected resume skills plus AI-suggested role gaps. "
-               "This is estimated skill coverage, not an ATS or hiring probability score.")
-
-    st.subheader("💡 Resume Recommendation")
-    if score is None:
-        st.info("Add a clearer resume or job description to calculate skill coverage.")
-    elif score >= 80:
-        st.success("Excellent! Your resume is well-aligned with the desired skills.")
-    elif score >= 50:
-        st.warning("Good! Your resume has some of the required skills, but there's room for improvement.")
-    else:
-        st.error("Needs Improvement. Consider adding more relevant skills to your resume.")
-    st.markdown("---")
-    st.markdown(
-        "<center>❤️ Built with Streamlit • Google Gemini • Python by Kaif</center>",
-        unsafe_allow_html=True,
-    )
+st.html('<footer class="editorial-footer">Made by Kaif · Python &amp; Streamlit</footer>')

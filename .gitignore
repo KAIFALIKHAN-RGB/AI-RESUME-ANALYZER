@@ -4,7 +4,8 @@ venv-practise/myenv/
 __pycache__/
 *.pyc
 .env
-.streamlit/
+.streamlit/*
+!.streamlit/config.toml
 .vscode/
 .idea/
 .pytest_cache/
