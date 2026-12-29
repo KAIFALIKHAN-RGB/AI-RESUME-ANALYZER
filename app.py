@@ -25,7 +25,7 @@ st.html("""
 </div>
 <div class="editorial-hero">
     <h1>Understand your resume.<br><em>Find your fit.</em></h1>
-    <p>Identify your skills, compare them with a job description,
+    <p>Identify your skills, compare them with a job title or description,
         and get actionable feedback for your next opportunity.</p>
 </div>
 """)
@@ -43,16 +43,16 @@ with col1:
 with col2:
     with st.container(key="jd-panel", border=True):
         st.subheader("Target role")
-        st.caption("Optional — paste a job description to compare required skills.")
+        st.caption("Optional — enter a job title (e.g. AI Engineer) or paste a full JD.")
         jd_text = st.text_area(
             "Paste the Job Description here", max_chars=MAX_JD_CHARS,
-            height=137, placeholder="Paste the job description…",
+            height=137, placeholder="AI Engineer or a full job description…",
             label_visibility="collapsed",
         ).strip()
 
 
 # Consent is required before any resume or JD text is sent to Gemini.
-st.caption("Privacy: analysis sends extracted resume and job-description text to Google Gemini. "
+st.caption("Privacy: analysis sends extracted resume and target-role text to Google Gemini. "
            "Remove sensitive personal information before uploading. Results stay in this session "
            "until inputs change or consent is withdrawn.")
 consent = st.checkbox("I agree to send the extracted text to Gemini for analysis.")
@@ -101,6 +101,8 @@ if analysis is not None:
     jd_missing_skills = analysis["missing_skills"]
     match_percentage = analysis["match_percentage"]
     resume_score = analysis["resume_score"]
+    role_only = analysis.get("target_kind") == "role"
+    target_available = bool(matched_skills or jd_missing_skills)
     score = match_percentage if jd_text else resume_score
     found_skills = matched_skills if jd_text else skills
     missing_skills = jd_missing_skills if jd_text else missing_resume_skills
@@ -113,7 +115,7 @@ if analysis is not None:
         metric_cols[1].metric("Found Skills", len(found_skills))
         metric_cols[2].metric("Missing Skills", len(missing_skills))
         if jd_text:
-            metric_cols[3].metric("JD Match", format_score(match_percentage))
+            metric_cols[3].metric("Est. Role Match" if role_only else "JD Match", format_score(match_percentage))
         else:
             metric_cols[3].metric("JD Match", "N/A")
 
@@ -122,10 +124,14 @@ if analysis is not None:
         if score is not None:
             st.progress(int(score))
         else:
-            st.info("Score unavailable: no target skills were identified.")
-        st.caption("Matched / identified target skills × 100. Without a JD, targets are "
-                   "detected resume skills plus AI-suggested role gaps. This is estimated "
-                   "skill coverage, not an ATS or hiring probability score.")
+            st.info("Score unavailable: no target skills were identified. Paste a full JD with required skills." if jd_text else "Score unavailable: no target skills were identified.")
+        if role_only:
+            st.caption("Estimated role match: matched / AI-suggested role skills × 100. "
+                       "These are typical skills, not employer-specific JD requirements or an ATS score.")
+        else:
+            st.caption("Matched / identified target skills × 100. Without a JD, targets are "
+                       "detected resume skills plus AI-suggested role gaps. This is estimated "
+                       "skill coverage, not an ATS or hiring probability score.")
         st.markdown("**Detected profession**")
         st.text(profession)
         if jd_text:
@@ -139,10 +145,12 @@ if analysis is not None:
             st.markdown("**Matched skills**" if jd_text else "**Skills found**")
             if found_skills:
                 skill_tags(found_skills, "matched")
+            elif jd_text and not target_available:
+                st.info("No target skills to compare. Your extracted resume skills are shown above.")
             else:
                 st.info("No matching skills found.")
         with missing_col:
-            st.markdown("**Missing JD skills**" if jd_text else "**Suggested skill gaps**")
+            st.markdown("**Suggested role gaps**" if role_only else ("**Missing JD skills**" if jd_text else "**Suggested skill gaps**"))
             if missing_skills:
                 skill_tags(missing_skills, "missing")
             elif score is not None:
@@ -168,7 +176,7 @@ if analysis is not None:
         elif score >= 80:
             st.success("Your resume is well-aligned with the identified target skills.")
         elif score >= 50:
-            st.warning("Your resume has some of the required skills, with room for improvement.")
+            st.warning("Your resume has some of the identified target skills, with room for improvement.")
         else:
             st.warning("Consider developing more relevant skills for your target role.")
         with st.expander("View Gemini AI Feedback"):

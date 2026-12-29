@@ -52,3 +52,49 @@ def test_upload_consent_counts_and_reruns(monkeypatch):
     assert app.button[0].disabled
     assert not app.metric
     assert not app.exception
+
+
+def test_role_title_result_is_labeled_as_estimate(monkeypatch):
+    result = {
+        "profession": "AI Engineer", "resume_skills": ["Python", "SQL"],
+        "jd_skills": ["Python", "Docker"], "matched_skills": ["Python"],
+        "missing_skills": ["Docker"], "missing_resume_skills": [],
+        "resume_score": 100.0, "match_percentage": 50.0, "target_kind": "role",
+        "strengths": ["Python"], "weaknesses": ["Docker"], "feedback": "Practice Docker.",
+    }
+    analyze = Mock(return_value=result)
+    monkeypatch.setattr(ga, "analyze_resume", analyze)
+    app = AppTest.from_file("app.py").run()
+    app.get("file_uploader")[0].upload("resume.docx", sample_resume()).run()
+    app.text_area[0].set_value("AI Engineer").run()
+    app.checkbox[0].check().run()
+    app.button[0].click().run()
+    assert not app.exception
+    metrics = {item.label: item.value for item in app.metric}
+    assert metrics["Est. Role Match"] == "50.00%"
+    assert "JD Match" not in metrics
+    assert metrics["Found Skills"] == "1"
+    assert metrics["Missing Skills"] == "1"
+    assert any("not employer-specific JD requirements" in item.value for item in app.caption)
+    analyze.assert_called_once()
+
+
+def test_no_jd_targets_does_not_report_no_resume_skills(monkeypatch):
+    result = {
+        "profession": "AI Engineer", "resume_skills": ["Python", "SQL"],
+        "jd_skills": [], "matched_skills": [], "missing_skills": [],
+        "missing_resume_skills": [], "resume_score": 100.0,
+        "match_percentage": None, "target_kind": "jd", "strengths": [],
+        "weaknesses": [], "feedback": "Paste a full JD.",
+    }
+    monkeypatch.setattr(ga, "analyze_resume", Mock(return_value=result))
+    app = AppTest.from_file("app.py").run()
+    app.get("file_uploader")[0].upload("resume.docx", sample_resume()).run()
+    app.text_area[0].set_value("We are looking for an AI Engineer.").run()
+    app.checkbox[0].check().run()
+    app.button[0].click().run()
+    assert not app.exception
+    metrics = {item.label: item.value for item in app.metric}
+    assert metrics["JD Match"] == "N/A"
+    assert any("No target skills to compare" in item.value for item in app.info)
+    assert not any(item.value == "No matching skills found." for item in app.info)

@@ -74,7 +74,7 @@ The application will open automatically in your browser.
 ## 📋 How to Use
 
 1. Upload your resume (PDF or DOCX).
-2. (Optional) Paste a Job Description.
+2. (Optional) Enter a job title (e.g. AI Engineer) or paste a full Job Description.
 3. Read the privacy notice and give consent, then click **Analyze Resume**.
 4. View:
    - Resume Score
@@ -91,7 +91,7 @@ The application will open automatically in your browser.
 
 - Gemini extracts skills and feedback; Pydantic validates the response. Invalid or empty output is an explicit error, not a zero score.
 - Python deduplicates and normalizes known skill aliases (for example JS / JavaScript), then computes coverage as matched unique target skills / unique target skills × 100.
-- With a JD, targets are AI-extracted required skills. Without a JD, targets are the union of identified resume skills and AI-suggested missing role skills. No targets means N/A, not a perfect or zero score.
+- Short inputs recognizable as job titles (e.g. AI Engineer) use AI-suggested typical role skills and display an **estimated role match**, not a JD match. A full JD uses only its explicitly stated required skills. Without a target, targets are the union of identified resume skills and AI-suggested missing role skills. No targets means N/A, not a perfect or zero score.
 - This is estimated skill coverage, not an ATS score or hiring probability. Extraction is model-based and can change between calls; the formula is deterministic for the same extracted lists. Alias matching is conservative, not semantic equivalence.
 - A successful result is reused only in the current Streamlit session and for identical inputs. Changing inputs or withdrawing consent clears it from the session cache. Failed calls can be retried.
 - Requests use a 30-second timeout per attempt and up to three attempts for transient errors, with short backoff. Provider-side processing and retries may still incur charges.

@@ -122,3 +122,45 @@ def test_legacy_helpers_reuse_validated_workflow(monkeypatch):
     monkeypatch.setattr(jd_analyzer, "_request", lambda *args: '{"skills":"wrong"}')
     with pytest.raises(ga.AnalysisError):
         jd_analyzer.analyze_jd("JavaScript required")
+
+
+@pytest.mark.parametrize("target,expected", [
+    ("AI Engineer", "role"), ("Senior Backend Developer", "role"),
+    ("AI Engineer Intern", "role"), ("Data Scientist", "role"),
+    ("AI Engineer: Python, Docker", "jd"),
+    ("Python, SQL, Docker", "jd"), ("AI engineer with Python", "jd"),
+    ("Python required", "jd"), ("", "resume"),
+])
+def test_target_mode(target, expected):
+    assert ga.target_mode(target) == expected
+
+
+def test_role_title_prompts_for_independent_suggested_skills(monkeypatch):
+    model = Mock()
+    model.generate_content.return_value = SimpleNamespace(text=json.dumps(payload(
+        resume_skills=["Python", "FastAPI"], jd_skills=["Python", "FastAPI", "Docker", "SQL"])))
+    monkeypatch.setattr(ga, "_get_model", lambda: model)
+    result = ga.analyze_resume("Python and FastAPI", "AI Engineer")
+    assert result["target_kind"] == "role"
+    assert result["matched_skills"] == ["Python", "FastAPI"]
+    assert result["missing_skills"] == ["Docker", "SQL"]
+    assert result["match_percentage"] == 50
+    assert "independently of the candidate" in model.generate_content.call_args.args[0]
+
+
+def test_role_title_with_no_suggested_skills_is_retryable_error(monkeypatch):
+    model = Mock()
+    model.generate_content.return_value = SimpleNamespace(text=json.dumps(payload(jd_skills=[])))
+    monkeypatch.setattr(ga, "_get_model", lambda: model)
+    with pytest.raises(ga.AnalysisError, match="No role skills"):
+        ga.analyze_resume("Python", "AI Engineer")
+
+
+def test_full_jd_without_required_skills_stays_unscored(monkeypatch):
+    model = Mock()
+    model.generate_content.return_value = SimpleNamespace(text=json.dumps(payload(jd_skills=[])))
+    monkeypatch.setattr(ga, "_get_model", lambda: model)
+    result = ga.analyze_resume("Python", "We are looking for an AI Engineer.")
+    assert result["target_kind"] == "jd"
+    assert result["match_percentage"] is None
+    assert "Do not invent requirements" in model.generate_content.call_args.args[0]
